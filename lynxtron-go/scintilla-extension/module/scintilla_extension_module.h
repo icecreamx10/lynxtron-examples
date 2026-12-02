@@ -27,6 +27,10 @@ class ScintillaExtensionModule : public lynx::pub::LynxExtensionModule {
   void OnEnterForeground() override;
   void OnEnterBackground() override;
   void Destroy() override;
+#if defined(__linux__)
+ private:
+  lynx_view_t* gtk_host_view_ = nullptr;
+#endif
 };
 
 }  // namespace extension

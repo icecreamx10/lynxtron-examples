@@ -4,7 +4,10 @@
 #include <napi.h>
 
 #include "capi/lynx_extension_module_types_capi.h"
-#include "module/scintilla_extension_module.h"
+// Keep standard Node N-API and the Lynx weak N-API C++ headers in
+// separate translation units; the binding only needs the C creator ABI.
+LYNX_EXTERN_C lynx_extension_module_t*
+scintilla_extension_module_create_extension_module(void* opaque);
 #ifdef _WIN32
 #include <windows.h>
 #include <unordered_map>

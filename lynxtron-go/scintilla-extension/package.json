@@ -24,7 +24,9 @@
     "CMakeLists.txt",
     "README.md",
     "scripts/**/*",
-    "build/Release/*.node"
+    "build/Release/*.node",
+    "build/Release/*.so",
+    "build/Release/*-LICENSE.txt"
   ],
   "engines": {
     "node": ">=18"

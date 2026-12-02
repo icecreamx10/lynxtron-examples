@@ -7,6 +7,8 @@
 
 #include "lynx_native_view.h"
 #include <string>
+#include <memory>
+#include <functional>
 #include <vector>
 #include <tuple>
 #include <map>
@@ -15,6 +17,12 @@
 #include <atomic>
 
 namespace extension {
+#if defined(__linux__)
+// Called while the GTK host builds a LynxView on its UI thread.
+struct GtkEditorHost;
+void InitializeGtkEditorThread(lynx_view_t* view);
+void CloseGtkEditorHost(lynx_view_t* view);
+#endif
 
 class ScintillaView : public lynx::pub::LynxNativeView {
  public:
@@ -34,6 +42,10 @@ class ScintillaView : public lynx::pub::LynxNativeView {
   // Data Bridge
   void SetContent(const char* data, size_t length);
   std::string GetContent();
+#if defined(__linux__)
+  bool TryGetContent(std::string* content);
+  bool BelongsToGtkHost(lynx_view_t* view) const { return lynx_view_ == view; }
+#endif
   void ApplyStyles(int startPos, const char* styles, size_t length);
 
   // Called from Scintilla's SCN_MODIFIED notification on the main thread.
@@ -118,6 +130,10 @@ private:
   // outlives it. Keeping the originating view removes the key-window/global
   // HWND heuristics and gives each editor the correct platform parent.
   lynx_view_t* lynx_view_ = nullptr;
+#if defined(__linux__)
+  bool OnGtkUI(std::function<void()> fn);
+  std::shared_ptr<GtkEditorHost> gtk_host_;
+#endif
   void* cocoa_view_ = nullptr; // Pointer to ScintillaCocoa (NSView)
   void* win_host_ = nullptr;   // Pointer to the Win32 child host HWND
   void* win_view_ = nullptr;   // Pointer to the Win32 Scintilla HWND
@@ -235,6 +251,16 @@ public:
         view->ApplyStyles(startPos, styles, length);
         return true;
     }
+
+#if defined(__linux__)
+    void UnregisterGtkHost(lynx_view_t* host) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto it = views_.begin(); it != views_.end();) {
+            if (it->second->BelongsToGtkHost(host)) it = views_.erase(it);
+            else ++it;
+        }
+    }
+#endif
 
     ScintillaView* GetView(const std::string& id) {
         std::lock_guard<std::mutex> lock(mutex_);

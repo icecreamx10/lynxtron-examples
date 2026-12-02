@@ -151,7 +151,12 @@ Napi::Value GetText(const Napi::CallbackInfo& info) {
 
   ScintillaView* view = ScintillaRegistry::Get().GetView(editorId);
   if (view) {
-    std::string content = view->GetContent();
+    std::string content;
+#if defined(__linux__)
+    if (!view->TryGetContent(&content)) return env.Null();
+#else
+    content = view->GetContent();
+#endif
     return Napi::String::New(env, content);
   }
   // null, NOT "": callers flush getText() into document state, and an
@@ -566,10 +571,18 @@ Napi::Value ScintillaExtensionModuleMethodsBinder(
 }  // namespace
 
 void ScintillaExtensionModule::OnLynxViewCreate(lynx_view_t* lynx_view) {
+#if defined(__linux__)
+  gtk_host_view_ = lynx_view;
+  InitializeGtkEditorThread(lynx_view);
+#endif
   lynx_view_register_native_view(lynx_view, "scintilla-view",
                                  &scintilla_view_create_view, lynx_view);
 }
-void ScintillaExtensionModule::OnLynxViewDestroy() {}
+void ScintillaExtensionModule::OnLynxViewDestroy() {
+#if defined(__linux__)
+  CloseGtkEditorHost(gtk_host_view_);
+#endif
+}
 void ScintillaExtensionModule::OnRuntimeInit() {}
 void ScintillaExtensionModule::OnRuntimeAttach(
     Napi::Env env,

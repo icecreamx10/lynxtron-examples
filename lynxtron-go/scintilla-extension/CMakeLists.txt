@@ -5,7 +5,17 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Scintilla Support (static lib, independent of napi)
-add_subdirectory(scintilla)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4)
+  set(GTK4_SCINTILLA_ROOT "" CACHE PATH "Pinned Gtk4Scintilla source/build directory")
+  find_library(GTK4_SCINTILLA_LIBRARY gtk4scintilla HINTS "${GTK4_SCINTILLA_ROOT}" REQUIRED)
+  if(NOT EXISTS "${GTK4_SCINTILLA_ROOT}/scintilla/include/ScintillaWidget.h")
+    message(FATAL_ERROR "Set GTK4_SCINTILLA_ROOT to the pinned GTK4 Scintilla checkout")
+  endif()
+else()
+  add_subdirectory(scintilla)
+endif()
 
 option(LYNXTRON_EDITOR_TESTS "Build native editor regression tests" OFF)
 if(WIN32 AND LYNXTRON_EDITOR_TESTS)
@@ -16,7 +26,7 @@ if(WIN32 AND LYNXTRON_EDITOR_TESTS)
     add_test(NAME document_load COMMAND document_load_test)
 endif()
 
-set(LYNX_HEADERS_INCLUDE "${CMAKE_SOURCE_DIR}/node_modules/@lynx-js/lynx-library-headers/include")
+set(LYNX_HEADERS_INCLUDE "${CMAKE_SOURCE_DIR}/node_modules/@lynx-js/lynx-library-headers/include" CACHE PATH "Lynx public headers")
 
 # ---------------------------------------------------------------------------
 # 1. bindings_lib — uses standard napi.h (no namespace remap)
@@ -43,8 +53,10 @@ if(APPLE)
   list(APPEND SCINTILLA_VIEW_SOURCES module/scintilla_view.mm)
 elseif(WIN32)
   list(APPEND SCINTILLA_VIEW_SOURCES module/scintilla_view_win.cc)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  list(APPEND SCINTILLA_VIEW_SOURCES module/scintilla_view_linux.cc)
 else()
-  message(FATAL_ERROR "lynxtron-scintilla-editor only supports macOS and Windows")
+  message(FATAL_ERROR "Unsupported native editor platform")
 endif()
 
 add_library(module_lib OBJECT
@@ -173,4 +185,26 @@ elseif(WIN32)
     dwrite
     d3d11
   )
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set_target_properties(bindings_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  target_compile_definitions(module_lib PRIVATE GTK)
+  target_include_directories(module_lib BEFORE PRIVATE "${GTK4_SCINTILLA_ROOT}/scintilla/include")
+  target_link_libraries(module_lib PRIVATE PkgConfig::GTK4)
+  target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::GTK4 "${GTK4_SCINTILLA_LIBRARY}")
+  set_target_properties(${PROJECT_NAME} PROPERTIES
+    BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
+  add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${GTK4_SCINTILLA_LIBRARY}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${GTK4_SCINTILLA_ROOT}/LICENSE" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Gtk4Scintilla-LICENSE.txt"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${GTK4_SCINTILLA_ROOT}/scintilla/License.txt" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Scintilla-LICENSE.txt")
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND LYNXTRON_EDITOR_TESTS)
+  enable_testing()
+  add_executable(gtk_editor_dispatch_test module/gtk_editor_dispatch_test.cc)
+  target_include_directories(gtk_editor_dispatch_test PRIVATE "${CMAKE_SOURCE_DIR}")
+  target_link_libraries(gtk_editor_dispatch_test PRIVATE PkgConfig::GTK4)
+  add_test(NAME gtk_editor_dispatch COMMAND gtk_editor_dispatch_test)
 endif()
