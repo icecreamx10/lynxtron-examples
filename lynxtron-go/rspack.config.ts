@@ -23,9 +23,21 @@ const appPackageManifest = JSON.parse(
 runtimePackageManifest.version = appPackageManifest.version;
 const serializedRuntimePackageManifest = `${JSON.stringify(runtimePackageManifest, null, 2)}\n`;
 const scintillaNativeModulePath = path.resolve(__dirname, './scintilla-extension/build/Release/lynx_scintilla_module.node');
+const scintillaSharedLibraryPath = path.resolve(__dirname, './scintilla-extension/build/Release/libgtk4scintilla.so');
 const scintillaRuntimePatterns: Array<{ from: string; to: string }> = [
   { from: './scintilla-extension/package.json', to: 'node_modules/lynxtron-scintilla-editor/package.json' },
   { from: './scintilla-extension/index.cjs', to: 'node_modules/lynxtron-scintilla-editor/index.cjs' },
+  ...(process.platform === 'linux' && fs.existsSync(scintillaSharedLibraryPath)
+    ? [
+        { from: scintillaSharedLibraryPath, to: 'node_modules/lynxtron-scintilla-editor/build/Release/libgtk4scintilla.so' },
+        ...['Gtk4Scintilla-LICENSE.txt', 'Scintilla-LICENSE.txt']
+          .map(name => ({
+            from: path.resolve(__dirname, `./scintilla-extension/build/Release/${name}`),
+            to: `node_modules/lynxtron-scintilla-editor/build/Release/${name}`,
+          }))
+          .filter(entry => fs.existsSync(entry.from)),
+      ]
+    : []),
   ...(fs.existsSync(scintillaNativeModulePath)
     ? [{
         from: scintillaNativeModulePath,

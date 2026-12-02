@@ -206,8 +206,13 @@ async function main() {
   const { ensureRuntime } = await import(pathToFileURL(path.join(
     resolvePackageDir('@lynx-js/lynxtron'), 'runtime-manager.js',
   )).href);
-  await ensureRuntime({ variant: 'devtool' });
-  await ensureRuntime({ variant: 'release' });
+  // Source-built Linux previews supply their executable separately. This mode
+  // stages application dependencies only and is not an installer/runtime pack.
+  const dependenciesOnly = process.argv.includes('--dependencies-only');
+  if (!dependenciesOnly) {
+    await ensureRuntime({ variant: 'devtool' });
+    await ensureRuntime({ variant: 'release' });
+  }
   const lynxtronEntries = [...new Set([...(lynxtronPackageJson.files ?? []), 'package.json', 'dist'])];
   const lynxtronTarget = copyPackageEntries('@lynx-js/lynxtron', lynxtronEntries);
   sanitizeManifest(lynxtronTarget);
@@ -273,15 +278,22 @@ async function main() {
   copyPackageFrom('vscode-uri', cssSourceRoot);
 
   const scintillaRoot = path.join(projectRoot, 'scintilla-extension');
-  copyDirectoryEntries(
-    scintillaRoot,
-    [
-      'package.json',
-      'index.cjs',
-      'build/Release/lynx_scintilla_module.node',
-    ],
-    'lynxtron-scintilla-editor',
-  );
+  const scintillaEntries = [
+    'package.json',
+    'index.cjs',
+    'build/Release/lynx_scintilla_module.node',
+    ...(process.platform === 'linux' ? [
+      'build/Release/libgtk4scintilla.so',
+      'build/Release/Gtk4Scintilla-LICENSE.txt',
+      'build/Release/Scintilla-LICENSE.txt',
+    ] : []),
+  ];
+  for (const entry of scintillaEntries) {
+    if (!fs.existsSync(path.join(scintillaRoot, entry))) {
+      throw new Error(`Scintilla runtime resource is missing: ${entry}; build the extension first.`);
+    }
+  }
+  copyDirectoryEntries(scintillaRoot, scintillaEntries, 'lynxtron-scintilla-editor');
   sanitizeManifest(path.join(distNodeModules, 'lynxtron-scintilla-editor'));
 
   for (const requiredTypeFile of [

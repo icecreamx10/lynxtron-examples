@@ -46,6 +46,9 @@ function getLynxtronExecutableRelativePaths(variant?: RuntimeVariant): string[] 
     case 'darwin':
       binaryRelativePath = path.join('lynxtron.app', 'Contents', 'MacOS', 'lynxtron');
       break;
+    case 'linux':
+      binaryRelativePath = 'lynxtron';
+      break;
     case 'win32':
       binaryRelativePath = 'lynxtron.exe';
       break;
@@ -240,6 +243,17 @@ export function resolveLynxtronRuntimePaths(dbg: DebugLogger, variant?: RuntimeV
     dbg(`showcase.resolveLynxtronRuntimePaths: local executable not found, falling back to installed package`);
   }
 
+  // Linux source builds run with the GTK SDK executable supplied by the
+  // launcher. Reuse that executable when running inside a Lynxtron host (not
+  // plain `node`), falling back to package resolution first when an explicit
+  // variant is installed.
+  const isNodeBinary = /^node(\.exe)?$/i.test(path.basename(process.execPath));
+  if (process.platform === 'linux' && !variant && !isNodeBinary && fs.existsSync(process.execPath)) {
+    return {
+      executablePath: process.execPath,
+      packageEntryPath: resolveLynxtronPackageEntryPath(dbg),
+    };
+  }
   const bundledPackageRoot = resolveBundledLynxtronPackageRoot();
   const bundledExecutablePath = resolveBundledLynxtronExecutable();
   if (bundledPackageRoot && variant) {

@@ -271,6 +271,11 @@ export function Fiddle(props: FiddleProps) {
   const isMacPlatform = (() => {
     try { return getExposed()?.platform === 'darwin'; } catch (_) { return false; }
   })();
+  // The Linux GTK host uses platform child widgets until its hybrid overlay
+  // service is implemented. Suppress them while Lynx overlays cover editors.
+  const editorsSuppressed = !!props.galleryOpen || (getExposed()?.platform === 'linux' &&
+    (!!props.overlayActive || templatePickerOpen || settingsOpen || versionsOpen ||
+      tourOpen || historyOpen || overflowOpen));
   /**
    * Detaching is not free: live text lives in the native view, and a reattached
    * pane does not repaint on its own. Flush before it goes and re-push after it
@@ -279,7 +284,7 @@ export function Fiddle(props: FiddleProps) {
    * belonged to; the gallery still needs it.
    */
   useEffect(() => {
-    if (props.galleryOpen) {
+    if (editorsSuppressed) {
       fiddle.flushAll();
     } else {
       for (const f of fiddle.snap.files.values()) {
@@ -287,7 +292,7 @@ export function Fiddle(props: FiddleProps) {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.galleryOpen]);
+  }, [editorsSuppressed]);
 
   useEffect(() => {
     if (!props.overlayActive) return;
@@ -866,7 +871,7 @@ export function Fiddle(props: FiddleProps) {
                   onNavigate={find.navigate}
                   onClose={find.close}
                 /> : null}
-                suppressed={!!props.galleryOpen}
+                suppressed={editorsSuppressed}
               />
             </SplitContainer>
             {/* In the tree, not in the platform overlay. The gallery REPLACES
